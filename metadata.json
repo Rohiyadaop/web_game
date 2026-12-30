@@ -1,0 +1,6 @@
+{
+  "name": "Creator Battle 3D",
+  "description": "3D arena fighting game featuring original Indian creator-inspired fighters, unique abilities, duo collaborations, tournament modes, legendary skins, and secret unlocks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

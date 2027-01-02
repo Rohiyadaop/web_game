@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Brain, Shield, Swords, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Brain, Maximize, Minimize, Shield, Swords, Trophy, Volume2, VolumeX } from 'lucide-react';
 import {
   ArenaThemeId,
   CharacterId,
@@ -53,6 +53,7 @@ export default function App() {
   const [coachOpen, setCoachOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Refs so stable engine callbacks always see latest state
   const stateRef = useRef({
@@ -77,6 +78,45 @@ export default function App() {
   useEffect(() => {
     soundEngine.setVolumes(muted ? 0 : progress.musicVolume, muted ? 0 : progress.sfxVolume, progress.voiceEnabled && !muted);
   }, [progress.musicVolume, progress.sfxVolume, progress.voiceEnabled, muted]);
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    syncFullscreen();
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+    };
+  }, []);
+
+  const toggleFullscreen = () => {
+    try {
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      if (document.fullscreenElement || doc.webkitFullscreenElement) {
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (doc.webkitExitFullscreen) {
+          doc.webkitExitFullscreen();
+        }
+      } else if (el.requestFullscreen) {
+        el.requestFullscreen().catch(() => {});
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen denial inside restricted iframes
+    }
+  };
 
   // Mount Three.js engine once inside stable ref container
   useEffect(() => {
@@ -322,9 +362,9 @@ export default function App() {
 
       {/* TITLE SCREEN */}
       {screen === 'title' && (
-        <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-6 md:p-10">
-          <header className="pointer-events-auto flex items-center justify-between gap-6">
-            <span className="font-display text-2xl font-extrabold tracking-wide text-[#f5f3ee] whitespace-nowrap shrink-0">
+        <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-6 md:p-10">
+          <header className="pointer-events-auto flex items-center justify-between gap-3 sm:gap-6">
+            <span className="shrink-0 whitespace-nowrap font-display text-xl font-extrabold tracking-wide text-[#f5f3ee] sm:text-2xl">
               Creator Battle 3D
             </span>
             <nav className="hidden items-center gap-7 text-sm font-medium text-[#d1d5db] md:flex">
@@ -344,50 +384,60 @@ export default function App() {
                 Fight Coach
               </button>
             </nav>
-            <button
-              onClick={() => setMuted((m) => !m)}
-              aria-label={muted ? 'Unmute' : 'Mute'}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#343a4a] bg-[#10131b]/90 text-[#f5f3ee] hover:border-[#f59e0b]"
-            >
-              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                onClick={toggleFullscreen}
+                aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Game'}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#343a4a] bg-[#10131b]/90 text-[#f5f3ee] hover:border-[#f59e0b] sm:h-10 sm:w-10"
+              >
+                {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+              </button>
+              <button
+                onClick={() => setMuted((m) => !m)}
+                aria-label={muted ? 'Unmute' : 'Mute'}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#343a4a] bg-[#10131b]/90 text-[#f5f3ee] hover:border-[#f59e0b] sm:h-10 sm:w-10"
+              >
+                {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+            </div>
           </header>
 
-          <div className="flex flex-col items-start gap-4 pb-6 md:pb-12">
-            <div className="text-xs font-medium tracking-wide text-[#fbbf24]">
+          <div className="flex flex-col items-start gap-3 pb-4 sm:gap-4 sm:pb-6 md:pb-12">
+            <div className="text-[11px] font-medium tracking-wide text-[#fbbf24] sm:text-xs">
               8 Iconic Creator Archetypes &middot; 2 Hidden Legends &middot; 3D Arena Combat
             </div>
-            <h1 className="max-w-xl text-balance font-display text-6xl font-extrabold leading-[0.95] tracking-tight text-[#f5f3ee] drop-shadow-[0_6px_28px_rgba(0,0,0,0.85)] md:text-7xl">
+            <h1 className="max-w-xl text-balance font-display text-4xl font-extrabold leading-[0.95] tracking-tight text-[#f5f3ee] drop-shadow-[0_6px_28px_rgba(0,0,0,0.85)] sm:text-6xl md:text-7xl">
               Arena of Indian Legends
             </h1>
-            <p className="max-w-md text-sm leading-relaxed text-[#d1d5db] drop-shadow">
+            <p className="max-w-md text-xs leading-relaxed text-[#d1d5db] drop-shadow sm:text-sm">
               Original creator-inspired 3D fighters, unique specials, duo collaboration attacks, legendary skins, and a full championship bracket.
             </p>
-            <div className="pointer-events-auto mt-2 flex flex-wrap items-center gap-3">
+            <div className="pointer-events-auto mt-1 flex flex-wrap items-center gap-2 sm:mt-2 sm:gap-3">
               <button
                 onClick={() => openSelect('quick')}
-                className="flex items-center gap-2 rounded-lg bg-[#f59e0b] px-6 py-3 font-display text-xl font-bold tracking-wider text-[#111318] transition hover:bg-[#fbbf24]"
+                className="flex items-center gap-2 rounded-lg bg-[#f59e0b] px-5 py-2.5 font-display text-lg font-bold tracking-wider text-[#111318] transition hover:bg-[#fbbf24] sm:px-6 sm:py-3 sm:text-xl"
               >
-                <Swords className="h-5 w-5" />
+                <Swords className="h-4 w-4 sm:h-5 sm:w-5" />
                 Play 1 vs 1
               </button>
               <button
                 onClick={() => setScreen('tournament')}
-                className="flex items-center gap-2 rounded-lg border border-[#3c4355] bg-[#11141c]/92 px-5 py-3 font-display text-xl font-bold tracking-wider text-[#f5f3ee] transition hover:border-[#f59e0b]"
+                className="flex items-center gap-2 rounded-lg border border-[#3c4355] bg-[#11141c]/92 px-4 py-2.5 font-display text-lg font-bold tracking-wider text-[#f5f3ee] transition hover:border-[#f59e0b] sm:px-5 sm:py-3 sm:text-xl"
               >
-                <Trophy className="h-5 w-5 text-[#f59e0b]" />
+                <Trophy className="h-4 w-4 text-[#f59e0b] sm:h-5 sm:w-5" />
                 Creator Tournament
               </button>
               <button
                 onClick={() => setScreen('secrets')}
-                className="flex items-center gap-2 rounded-lg border border-[#3c4355] bg-[#11141c]/92 px-4 py-3 text-sm font-semibold text-[#d1d5db] transition hover:border-[#f59e0b]"
+                className="flex items-center gap-1.5 rounded-lg border border-[#3c4355] bg-[#11141c]/92 px-3.5 py-2 text-xs font-semibold text-[#d1d5db] transition hover:border-[#f59e0b] sm:gap-2 sm:px-4 sm:py-3 sm:text-sm"
               >
                 <Shield className="h-4 w-4 text-[#f59e0b]" />
                 Secrets Vault
               </button>
               <button
                 onClick={() => setGuideOpen(true)}
-                className="flex items-center gap-2 rounded-lg border border-[#3c4355] bg-[#11141c]/92 px-4 py-3 text-sm font-semibold text-[#d1d5db] transition hover:border-[#f59e0b]"
+                className="flex items-center gap-1.5 rounded-lg border border-[#3c4355] bg-[#11141c]/92 px-3.5 py-2 text-xs font-semibold text-[#d1d5db] transition hover:border-[#f59e0b] sm:gap-2 sm:px-4 sm:py-3 sm:text-sm"
               >
                 <BookOpen className="h-4 w-4 text-[#f59e0b]" />
                 Controls Guide
@@ -395,7 +445,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="text-[11px] text-[#9ca3af] tabular-nums">
+          <div className="text-[10px] text-[#9ca3af] tabular-nums sm:text-[11px]">
             {progress.wins} Wins &middot; {progress.tournamentChampionships} Championships &middot; {progress.unlockedCharacters.length}/{ROSTER.length} Fighters Unlocked
           </div>
         </div>
@@ -426,6 +476,8 @@ export default function App() {
           onRandomize={randomizeLoadout}
           onOpenCoach={() => setCoachOpen(true)}
           onOpenGuide={() => setGuideOpen(true)}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={toggleFullscreen}
           onStartMatch={() => launchMatch()}
           onBack={goHome}
         />
@@ -478,7 +530,9 @@ export default function App() {
           playerDef={ROSTER_BY_ID[hud.player.id]}
           enemyDef={ROSTER_BY_ID[hud.enemy.id]}
           muted={muted}
+          isFullscreen={isFullscreen}
           onToggleMute={() => setMuted((m) => !m)}
+          onToggleFullscreen={toggleFullscreen}
           onPauseToggle={() => engineRef.current?.setPaused(hud.phase !== 'paused')}
           onOpenGuide={() => {
             if (hud.phase === 'fighting') engineRef.current?.setPaused(true);
@@ -492,12 +546,12 @@ export default function App() {
 
       {/* MATCH RESULT */}
       {screen === 'result' && result && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-md rounded-xl border border-[#2f3545] bg-[#12151d] p-7 text-center shadow-2xl">
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-3 sm:p-4">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-xl border border-[#2f3545] bg-[#12151d] p-5 text-center shadow-2xl sm:p-7">
             <div className="text-xs font-semibold text-[#fbbf24]">
               {result.championCrowned ? 'Ultimate Indian Champion!' : result.mode.toUpperCase()}
             </div>
-            <h2 className="mt-1 font-display text-5xl font-extrabold tracking-wide text-[#f5f3ee]">
+            <h2 className="mt-1 font-display text-4xl font-extrabold tracking-wide text-[#f5f3ee] sm:text-5xl">
               {result.won ? 'Victory' : 'Defeat'}
             </h2>
             <p className="mt-2 text-sm text-[#d1d5db]">

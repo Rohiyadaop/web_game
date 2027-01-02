@@ -50,26 +50,26 @@ export function TournamentScreen({
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-20 flex flex-col bg-[#0b0d12]/88">
-      <div className="flex items-center justify-between border-b border-[#232734] px-6 py-4">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232734] px-4 py-3 sm:px-6 sm:py-4">
+        <div className="flex items-center gap-3 sm:gap-4">
           <button
             onClick={onBack}
-            className="flex items-center gap-1.5 rounded-lg border border-[#2d3240] bg-[#141821] px-3 py-1.5 text-xs font-medium text-[#e5e7eb] hover:border-[#f59e0b]"
+            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#2d3240] bg-[#141821] px-3 py-1.5 text-xs font-medium text-[#e5e7eb] hover:border-[#f59e0b]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back
           </button>
-          <h1 className="font-display text-3xl font-bold tracking-wide text-[#f5f3ee]">
+          <h1 className="font-display text-xl font-bold tracking-wide text-[#f5f3ee] sm:text-3xl">
             Creator Battle Modes
           </h1>
         </div>
-        <div className="flex items-center gap-2 text-xs text-[#fbbf24] tabular-nums">
-          <Trophy className="h-4 w-4" />
+        <div className="flex items-center gap-1.5 text-[11px] text-[#fbbf24] tabular-nums sm:gap-2 sm:text-xs">
+          <Trophy className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           <span>{progress.tournamentChampionships} Championships Won</span>
         </div>
       </div>
 
-      <div className="custom-scroll mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 overflow-y-auto p-6">
+      <div className="custom-scroll mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 overflow-y-auto p-4 sm:gap-6 sm:p-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {cards.map((c) => (
             <button

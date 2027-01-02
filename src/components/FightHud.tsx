@@ -1,6 +1,38 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronUp, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowUp,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  Flame,
+  Gamepad2,
+  Keyboard,
+  Pause,
+  Play,
+  Shield,
+  Sparkles,
+  Swords,
+  Users,
+  Volume2,
+  VolumeX,
+  Wind,
+  Zap,
+} from 'lucide-react';
 import { CharacterDef, MatchHudSnapshot } from '../game/types';
+
+export type CombatAction =
+  | 'light'
+  | 'heavy'
+  | 'guard_on'
+  | 'guard_off'
+  | 'jump'
+  | 'dodge'
+  | 'special1'
+  | 'special2'
+  | 'special3'
+  | 'ultimate'
+  | 'hidden_ultimate'
+  | 'duo';
 
 interface FightHudProps {
   hud: MatchHudSnapshot;
@@ -9,21 +41,33 @@ interface FightHudProps {
   muted: boolean;
   onToggleMute: () => void;
   onPauseToggle: () => void;
+  onOpenGuide: () => void;
   onQuit: () => void;
-  onAction: (
-    action:
-      | 'light'
-      | 'heavy'
-      | 'guard_on'
-      | 'guard_off'
-      | 'jump'
-      | 'special1'
-      | 'special2'
-      | 'special3'
-      | 'ultimate'
-      | 'hidden_ultimate'
-      | 'duo'
-  ) => void;
+  onVirtualMove: (x: number, z: number) => void;
+  onAction: (action: CombatAction) => void;
+}
+
+function RadialCooldownRing({ ratio, color }: { ratio: number; color: string }) {
+  const r = 22;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(1, ratio));
+  return (
+    <svg className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 52 52">
+      <circle cx="26" cy="26" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="2.5" />
+      {clamped > 0 && (
+        <circle
+          cx="26"
+          cy="26"
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth="2.8"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - clamped)}
+        />
+      )}
+    </svg>
+  );
 }
 
 export function FightHud({
@@ -33,15 +77,65 @@ export function FightHud({
   muted,
   onToggleMute,
   onPauseToggle,
+  onOpenGuide,
   onQuit,
+  onVirtualMove,
   onAction,
 }: FightHudProps) {
-  const [dockOpen, setDockOpen] = useState(true);
+  const [layoutMode, setLayoutMode] = useState<'touch' | 'bar'>(() => {
+    if (typeof window === 'undefined') return 'touch';
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    return isTouch || window.innerWidth <= 1024 ? 'touch' : 'bar';
+  });
+  const [barOpen, setBarOpen] = useState(true);
+
+  // Multi-touch Free Fire virtual joystick state
+  const joyBaseRef = useRef<HTMLDivElement | null>(null);
+  const joyPointerId = useRef<number | null>(null);
+  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number; active: boolean; sprint: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+    sprint: false,
+  });
+
+  useEffect(() => {
+    return () => {
+      onVirtualMove(0, 0);
+    };
+  }, [onVirtualMove]);
+
+  const updateJoystick = (clientX: number, clientY: number) => {
+    const el = joyBaseRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.36;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, maxR);
+    const nx = dist > 0 ? dx / dist : 0;
+    const ny = dist > 0 ? dy / dist : 0;
+    const kx = nx * clamped;
+    const ky = ny * clamped;
+    const mag = clamped / maxR;
+    setJoyKnob({ x: kx, y: ky, active: true, sprint: mag > 0.8 });
+    onVirtualMove(nx * mag, ny * mag);
+  };
+
+  const resetJoystick = () => {
+    joyPointerId.current = null;
+    setJoyKnob({ x: 0, y: 0, active: false, sprint: false });
+    onVirtualMove(0, 0);
+  };
+
   const pPct = Math.max(0, Math.min(100, (hud.player.hp / Math.max(1, hud.player.maxHp)) * 100));
   const ePct = Math.max(0, Math.min(100, (hud.enemy.hp / Math.max(1, hud.enemy.maxHp)) * 100));
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-4">
       {/* Subtle hit flash */}
       {hud.hitFlash > 0.01 && (
         <div
@@ -51,23 +145,23 @@ export function FightHud({
       )}
 
       {/* TOP FIGHT BARS */}
-      <div className="mx-auto flex w-full max-w-6xl items-start gap-3">
+      <div className="mx-auto flex w-full max-w-6xl items-start gap-2 sm:gap-3">
         {/* Player 1 Bar */}
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-baseline justify-between gap-2">
-            <div className="flex items-baseline gap-2 truncate">
-              <span className="font-display text-xl font-bold tracking-wide text-[#f5f3ee]">
+            <div className="flex items-baseline gap-1.5 truncate">
+              <span className="truncate font-display text-lg font-bold tracking-wide text-[#f5f3ee] sm:text-xl">
                 {hud.player.name}
               </span>
               {hud.player.rageActive && (
-                <span className="text-[11px] font-semibold text-[#fbbf24]">Rage</span>
+                <span className="text-[10px] font-semibold text-[#fbbf24]">Rage</span>
               )}
             </div>
-            <span className="font-mono-num text-xs text-[#d1d5db]">
+            <span className="hidden font-mono-num text-xs text-[#d1d5db] sm:inline">
               {hud.player.hp} / {hud.player.maxHp}
             </span>
           </div>
-          <div className="h-4 w-full overflow-hidden rounded-sm border border-white/15 bg-[#0e1118]/90">
+          <div className="h-3.5 w-full overflow-hidden rounded-sm border border-white/15 bg-[#0e1118]/92 sm:h-4">
             <div
               className="h-full transition-[width] duration-100"
               style={{
@@ -76,21 +170,20 @@ export function FightHud({
               }}
             />
           </div>
-          {/* Energy + Duo sub-bars */}
-          <div className="mt-1.5 flex items-center gap-3">
-            <div className="flex flex-1 items-center gap-1.5">
-              <span className="text-[10px] font-semibold text-[#9ca3af]">ENG</span>
+          <div className="mt-1 flex items-center gap-2 sm:gap-3">
+            <div className="flex flex-1 items-center gap-1">
+              <span className="text-[9px] font-semibold text-[#9ca3af] sm:text-[10px]">RAGE</span>
               <div className="h-1.5 flex-1 overflow-hidden rounded-sm bg-[#161a24]">
                 <div
                   className="h-full bg-[#f59e0b] transition-[width] duration-100"
                   style={{ width: `${hud.player.energy}%` }}
                 />
               </div>
-              <span className="font-mono-num w-7 text-right text-[10px] text-[#f5f3ee]">
+              <span className="font-mono-num w-6 text-right text-[9px] text-[#f5f3ee] sm:text-[10px]">
                 {hud.player.energy}
               </span>
             </div>
-            <div className="flex w-28 items-center gap-1.5">
+            <div className="hidden w-24 items-center gap-1 sm:flex">
               <span className="text-[10px] font-semibold text-[#9ca3af]">DUO</span>
               <div className="h-1.5 flex-1 overflow-hidden rounded-sm bg-[#161a24]">
                 <div
@@ -103,33 +196,33 @@ export function FightHud({
         </div>
 
         {/* Center Timer */}
-        <div className="flex shrink-0 flex-col items-center px-2">
-          <div className="rounded-md border border-[#f59e0b]/50 bg-[#0d1016]/95 px-4 py-1 text-center">
-            <div className="font-mono-num text-2xl font-bold leading-none text-[#f5f3ee]">
+        <div className="flex shrink-0 flex-col items-center px-1 sm:px-2">
+          <div className="rounded-md border border-[#f59e0b]/50 bg-[#0d1016]/95 px-2.5 py-1 text-center sm:px-4">
+            <div className="font-mono-num text-xl font-bold leading-none text-[#f5f3ee] sm:text-2xl">
               {String(hud.timer).padStart(2, '0')}
             </div>
           </div>
-          <span className="mt-1 whitespace-nowrap text-[10px] font-semibold text-[#d1d5db]">
+          <span className="mt-1 whitespace-nowrap text-[9px] font-semibold text-[#d1d5db] sm:text-[10px]">
             {hud.mode === 'survival' ? `Wave ${hud.survivalWave}` : hud.roundLabel}
           </span>
         </div>
 
         {/* Enemy Bar */}
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-baseline justify-between gap-2">
-            <span className="font-mono-num text-xs text-[#d1d5db]">
+            <span className="hidden font-mono-num text-xs text-[#d1d5db] sm:inline">
               {hud.enemy.hp} / {hud.enemy.maxHp}
             </span>
-            <div className="flex items-baseline gap-2 truncate">
+            <div className="ml-auto flex items-baseline gap-1.5 truncate">
               {hud.enemy.rageActive && (
-                <span className="text-[11px] font-semibold text-[#fbbf24]">Rage</span>
+                <span className="text-[10px] font-semibold text-[#fbbf24]">Rage</span>
               )}
-              <span className="font-display text-xl font-bold tracking-wide text-[#f5f3ee]">
+              <span className="truncate font-display text-lg font-bold tracking-wide text-[#f5f3ee] sm:text-xl">
                 {hud.enemy.name}
               </span>
             </div>
           </div>
-          <div className="flex h-4 w-full justify-end overflow-hidden rounded-sm border border-white/15 bg-[#0e1118]/90">
+          <div className="flex h-3.5 w-full justify-end overflow-hidden rounded-sm border border-white/15 bg-[#0e1118]/92 sm:h-4">
             <div
               className="h-full transition-[width] duration-100"
               style={{
@@ -138,24 +231,40 @@ export function FightHud({
               }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-end gap-2">
-            <span className="font-mono-num text-[10px] text-[#9ca3af]">{hud.enemy.energy}</span>
-            <div className="h-1.5 w-32 overflow-hidden rounded-sm bg-[#161a24]">
+          <div className="mt-1 flex items-center justify-end gap-1.5">
+            <span className="font-mono-num text-[9px] text-[#9ca3af] sm:text-[10px]">{hud.enemy.energy}</span>
+            <div className="h-1.5 w-20 overflow-hidden rounded-sm bg-[#161a24] sm:w-28">
               <div
                 className="ml-auto h-full bg-[#ef4444] transition-[width] duration-100"
                 style={{ width: `${hud.enemy.energy}%` }}
               />
             </div>
-            <span className="text-[10px] font-semibold text-[#9ca3af]">ENG</span>
+            <span className="text-[9px] font-semibold text-[#9ca3af] sm:text-[10px]">RAGE</span>
           </div>
         </div>
 
-        {/* Quick corner controls */}
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 pl-1">
+        {/* Corner utility cluster */}
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1 pl-0.5 sm:gap-1.5">
+          <button
+            onClick={() => setLayoutMode((m) => (m === 'touch' ? 'bar' : 'touch'))}
+            aria-label={layoutMode === 'touch' ? 'Switch to key bar' : 'Switch to Free Fire touch pad'}
+            title={layoutMode === 'touch' ? 'Switch to Key Bar' : 'Switch to Mobile Pad'}
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2c313f] bg-[#12151d]/92 text-[#f59e0b] hover:border-[#fbbf24]"
+          >
+            {layoutMode === 'touch' ? <Keyboard className="h-4 w-4" /> : <Gamepad2 className="h-4 w-4" />}
+          </button>
+          <button
+            onClick={onOpenGuide}
+            aria-label="Open Combat Guide"
+            title="Combat & Mobile Guide"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2c313f] bg-[#12151d]/92 text-[#e5e7eb] hover:border-[#f59e0b]"
+          >
+            <BookOpen className="h-4 w-4" />
+          </button>
           <button
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2c313f] bg-[#12151d]/92 text-[#e5e7eb] hover:border-[#f59e0b]"
+            className="hidden h-9 w-9 items-center justify-center rounded-lg border border-[#2c313f] bg-[#12151d]/92 text-[#e5e7eb] hover:border-[#f59e0b] sm:flex"
           >
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
@@ -171,47 +280,47 @@ export function FightHud({
 
       {/* Combo / Dialogue callouts */}
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-2">
-        <div className="min-h-[48px]">
+        <div className="min-h-[40px]">
           {hud.player.combo >= 2 && (
-            <div className="font-display text-3xl font-extrabold italic tracking-wide text-[#fbbf24]">
+            <div className="font-display text-2xl font-extrabold italic tracking-wide text-[#fbbf24] sm:text-3xl">
               {hud.player.combo} Hits
             </div>
           )}
           {hud.player.activeDialogue && (
-            <div className="mt-1 max-w-xs rounded-md border border-[#f59e0b]/40 bg-[#0d1016]/90 px-3 py-1 text-xs font-medium text-[#f5f3ee]">
+            <div className="mt-1 max-w-[210px] rounded-md border border-[#f59e0b]/40 bg-[#0d1016]/90 px-2.5 py-1 text-[11px] font-medium text-[#f5f3ee] sm:max-w-xs sm:text-xs">
               {hud.player.activeDialogue}
             </div>
           )}
         </div>
-        <div className="min-h-[48px] text-right">
+        <div className="min-h-[40px] text-right">
           {hud.enemy.combo >= 2 && (
-            <div className="font-display text-3xl font-extrabold italic tracking-wide text-[#f87171]">
+            <div className="font-display text-2xl font-extrabold italic tracking-wide text-[#f87171] sm:text-3xl">
               {hud.enemy.combo} Hits
             </div>
           )}
           {hud.enemy.activeDialogue && (
-            <div className="mt-1 ml-auto max-w-xs rounded-md border border-white/15 bg-[#0d1016]/90 px-3 py-1 text-xs font-medium text-[#f5f3ee]">
+            <div className="mt-1 ml-auto max-w-[210px] rounded-md border border-white/15 bg-[#0d1016]/90 px-2.5 py-1 text-[11px] font-medium text-[#f5f3ee] sm:max-w-xs sm:text-xs">
               {hud.enemy.activeDialogue}
             </div>
           )}
         </div>
       </div>
 
-      {/* Center Announcement / Ultimate Banner */}
+      {/* Center Announcement / Ultimate Banner / Pause */}
       <div className="pointer-events-none flex flex-col items-center justify-center">
         {hud.ultimateBanner && (
           <div
-            className="mb-2 rounded-md border px-6 py-2 text-center shadow-2xl"
+            className="mb-2 rounded-md border px-5 py-1.5 text-center shadow-2xl"
             style={{
               backgroundColor: 'rgba(11,13,18,0.94)',
               borderColor: hud.ultimateBanner.color,
             }}
           >
-            <div className="text-[11px] font-semibold text-[#d1d5db]">
+            <div className="text-[10px] font-semibold text-[#d1d5db]">
               {hud.ultimateBanner.fighter}
             </div>
             <div
-              className="font-display text-3xl font-extrabold tracking-wide"
+              className="font-display text-2xl font-extrabold tracking-wide sm:text-3xl"
               style={{ color: hud.ultimateBanner.color }}
             >
               {hud.ultimateBanner.move}
@@ -219,7 +328,7 @@ export function FightHud({
           </div>
         )}
         {hud.announcement && (
-          <div className="font-display text-5xl font-extrabold tracking-wider text-[#f5f3ee] drop-shadow-[0_4px_18px_rgba(0,0,0,0.9)]">
+          <div className="font-display text-4xl font-extrabold tracking-wider text-[#f5f3ee] drop-shadow-[0_4px_18px_rgba(0,0,0,0.9)] sm:text-5xl">
             {hud.announcement}
           </div>
         )}
@@ -228,7 +337,7 @@ export function FightHud({
             <h3 className="font-display text-3xl font-bold tracking-wide text-[#f5f3ee]">
               Match Paused
             </h3>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap justify-center gap-2.5">
               <button
                 onClick={onPauseToggle}
                 className="rounded-lg bg-[#f59e0b] px-5 py-2 text-sm font-semibold text-[#111318] hover:bg-[#fbbf24]"
@@ -236,8 +345,14 @@ export function FightHud({
                 Resume
               </button>
               <button
+                onClick={onOpenGuide}
+                className="rounded-lg border border-[#374151] px-4 py-2 text-sm font-semibold text-[#f5f3ee] hover:border-[#f59e0b]"
+              >
+                Guide
+              </button>
+              <button
                 onClick={onQuit}
-                className="rounded-lg border border-[#374151] px-5 py-2 text-sm font-semibold text-[#e5e7eb] hover:bg-[#1f2430]"
+                className="rounded-lg border border-[#374151] px-4 py-2 text-sm font-semibold text-[#e5e7eb] hover:bg-[#1f2430]"
               >
                 Leave Arena
               </button>
@@ -246,109 +361,351 @@ export function FightHud({
         )}
       </div>
 
-      {/* Collapsible Bottom Action Dock */}
-      <div className="mx-auto flex w-full max-w-[960px] flex-col items-center">
-        <button
-          onClick={() => setDockOpen((v) => !v)}
-          className="pointer-events-auto mb-1 flex items-center gap-1 rounded-t-md border border-b-0 border-[#2d3240] bg-[#12151d]/92 px-3 py-0.5 text-[11px] font-medium text-[#d1d5db] hover:text-[#f59e0b]"
-        >
-          {dockOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
-          {dockOpen ? 'Hide Controls' : 'Show Controls'}
-        </button>
-
-        {dockOpen && (
-          <div className="pointer-events-auto flex w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#2d3240] bg-[#10131a]/94 px-3 py-2 shadow-2xl">
-            <button
-              onClick={() => onAction('light')}
-              className="rounded-lg border border-[#343a4a] bg-[#181c26] px-3 py-1.5 text-xs font-semibold text-[#f5f3ee] hover:border-[#f59e0b]"
-            >
-              Light <span className="ml-1 font-mono-num text-[10px] text-[#9ca3af]">J</span>
-            </button>
-            <button
-              onClick={() => onAction('heavy')}
-              className="rounded-lg border border-[#343a4a] bg-[#181c26] px-3 py-1.5 text-xs font-semibold text-[#f5f3ee] hover:border-[#f59e0b]"
-            >
-              Heavy <span className="ml-1 font-mono-num text-[10px] text-[#9ca3af]">K</span>
-            </button>
-            <button
-              onMouseDown={() => onAction('guard_on')}
-              onMouseUp={() => onAction('guard_off')}
-              onMouseLeave={() => onAction('guard_off')}
-              onTouchStart={() => onAction('guard_on')}
-              onTouchEnd={() => onAction('guard_off')}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                hud.player.guarding
-                  ? 'border-[#38bdf8] bg-[#172b3d] text-[#7dd3fc]'
-                  : 'border-[#343a4a] bg-[#181c26] text-[#f5f3ee] hover:border-[#f59e0b]'
+      {/* BOTTOM CONTROLS: Free Fire × God of War Mobile Pad OR Compact Desktop Bar */}
+      {layoutMode === 'touch' ? (
+        <div className="pointer-events-none flex w-full items-end justify-between gap-2 px-1 pb-1 sm:px-4 sm:pb-2">
+          {/* LEFT THUMB ZONE: Free Fire Floating Analog Joystick + Evade/Shield Arc */}
+          <div className="pointer-events-auto flex items-end gap-2.5 sm:gap-4">
+            <div
+              ref={joyBaseRef}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                joyPointerId.current = e.pointerId;
+                updateJoystick(e.clientX, e.clientY);
+              }}
+              onPointerMove={(e) => {
+                if (joyPointerId.current === e.pointerId) {
+                  updateJoystick(e.clientX, e.clientY);
+                }
+              }}
+              onPointerUp={(e) => {
+                if (joyPointerId.current === e.pointerId) resetJoystick();
+              }}
+              onPointerCancel={(e) => {
+                if (joyPointerId.current === e.pointerId) resetJoystick();
+              }}
+              style={{ touchAction: 'none' }}
+              className={`relative flex h-[126px] w-[126px] items-center justify-center rounded-full border-2 bg-[#0d1016]/55 sm:h-[144px] sm:w-[144px] ${
+                joyKnob.sprint ? 'border-[#f59e0b]' : 'border-white/25'
               }`}
             >
-              Guard <span className="ml-1 font-mono-num text-[10px] text-[#9ca3af]">L</span>
-            </button>
-            <button
-              onClick={() => onAction('jump')}
-              className="rounded-lg border border-[#343a4a] bg-[#181c26] px-3 py-1.5 text-xs font-semibold text-[#f5f3ee] hover:border-[#f59e0b]"
-            >
-              Jump <span className="ml-1 font-mono-num text-[10px] text-[#9ca3af]">Spc</span>
-            </button>
-
-            <span className="mx-1 h-5 w-px bg-[#2c313f]" />
-
-            {playerDef.specials.map((sp, i) => {
-              const cd = hud.player.cooldowns[i];
-              const ready = cd <= 0 && hud.player.energy >= sp.energyCost;
-              return (
-                <button
-                  key={sp.id}
-                  disabled={!ready}
-                  onClick={() => onAction(`special${i + 1}` as 'special1' | 'special2' | 'special3')}
-                  className="rounded-lg border border-[#343a4a] bg-[#181c26] px-2.5 py-1.5 text-xs font-semibold text-[#f5f3ee] transition hover:border-[#f59e0b] disabled:opacity-40"
-                >
-                  {sp.name}{' '}
-                  <span className="ml-1 font-mono-num text-[10px] text-[#fbbf24]">
-                    {cd > 0 ? `${cd.toFixed(1)}s` : i + 1}
-                  </span>
-                </button>
-              );
-            })}
-
-            <button
-              disabled={hud.player.energy < 100}
-              onClick={() => onAction('ultimate')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                hud.player.energy >= 100
-                  ? 'bg-[#f59e0b] text-[#111318] hover:bg-[#fbbf24]'
-                  : 'border border-[#343a4a] bg-[#181c26] text-[#6b7280] opacity-55'
-              }`}
-            >
-              Ult <span className="ml-1 font-mono-num text-[10px]">F</span>
-            </button>
-
-            {hud.player.hiddenUltReady && (
-              <button
-                onClick={() => onAction('hidden_ultimate')}
-                className="rounded-lg border border-[#fde047] bg-[#451a03] px-3 py-1.5 text-xs font-bold text-[#fde047] hover:bg-[#78350f]"
+              {/* Compass tick marks (Free Fire joystick ring feel) */}
+              <span className="absolute top-1.5 text-[8px] font-bold text-white/40">N</span>
+              <span className="absolute bottom-1.5 text-[8px] font-bold text-white/40">S</span>
+              <span className="absolute left-2 text-[8px] font-bold text-white/40">W</span>
+              <span className="absolute right-2 text-[8px] font-bold text-white/40">E</span>
+              <div className="h-[72px] w-[72px] rounded-full border border-white/15" />
+              {/* Draggable inner thumb puck */}
+              <div
+                style={{
+                  transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)`,
+                }}
+                className={`absolute flex h-12 w-12 items-center justify-center rounded-full border-2 shadow-lg transition-colors ${
+                  joyKnob.active
+                    ? 'border-[#fbbf24] bg-[#f59e0b]/85 text-[#111318]'
+                    : 'border-white/50 bg-[#1a1f2c]/85 text-white/80'
+                }`}
               >
-                Secret Ult <span className="ml-1 font-mono-num text-[10px]">H</span>
-              </button>
-            )}
+                <div className="h-4 w-4 rounded-full border border-current" />
+              </div>
+              {joyKnob.sprint && (
+                <span className="pointer-events-none absolute -top-5 whitespace-nowrap text-[10px] font-bold text-[#fbbf24]">
+                  Sprint
+                </span>
+              )}
+            </div>
 
+            {/* Secondary left-thumb God of War Defense / Evade stack */}
+            <div className="flex flex-col gap-2 pb-1">
+              <button
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onAction('guard_on');
+                }}
+                onPointerUp={(e) => {
+                  e.preventDefault();
+                  onAction('guard_off');
+                }}
+                onPointerLeave={() => onAction('guard_off')}
+                onPointerCancel={() => onAction('guard_off')}
+                style={{ touchAction: 'none' }}
+                className={`flex h-[54px] w-[54px] flex-col items-center justify-center rounded-full border-2 transition active:scale-95 ${
+                  hud.player.guarding
+                    ? 'border-[#38bdf8] bg-[#0c4a6e]/90 text-[#bae6fd]'
+                    : 'border-white/30 bg-[#11141d]/82 text-[#e5e7eb]'
+                }`}
+              >
+                <Shield className="h-5 w-5" />
+                <span className="text-[9px] font-bold">Parry</span>
+              </button>
+
+              <button
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onAction('dodge');
+                }}
+                style={{ touchAction: 'none' }}
+                className="flex h-[54px] w-[54px] flex-col items-center justify-center rounded-full border-2 border-[#38bdf8]/60 bg-[#0d1824]/85 text-[#7dd3fc] transition active:scale-95"
+              >
+                <Wind className="h-5 w-5" />
+                <span className="text-[9px] font-bold">Evade</span>
+              </button>
+            </div>
+          </div>
+
+          {/* RIGHT THUMB ZONE: Free Fire Radial Arc + God of War Combat Cluster */}
+          <div className="pointer-events-auto relative h-[196px] w-[228px] shrink-0 sm:h-[214px] sm:w-[260px]">
+            {/* Duo Collaboration Button (top-left of arc) */}
             <button
               disabled={hud.player.duoGauge < 100}
-              onClick={() => onAction('duo')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAction('duo');
+              }}
+              style={{ touchAction: 'none' }}
+              className={`absolute left-0 top-[76px] flex h-[50px] w-[50px] flex-col items-center justify-center rounded-full border-2 transition active:scale-95 ${
                 hud.player.duoGauge >= 100
-                  ? 'bg-[#38bdf8] text-[#09121b] hover:bg-[#7dd3fc]'
-                  : 'border border-[#343a4a] bg-[#181c26] text-[#6b7280] opacity-55'
+                  ? 'border-[#7dd3fc] bg-[#0284c7]/95 text-white shadow-lg'
+                  : 'border-white/20 bg-[#11141d]/75 text-[#9ca3af] opacity-65'
               }`}
             >
-              Duo <span className="ml-1 font-mono-num text-[10px]">U</span>
+              <RadialCooldownRing ratio={hud.player.duoGauge / 100} color="#38bdf8" />
+              <Users className="h-4 w-4" />
+              <span className="text-[8px] font-bold">Duo</span>
+            </button>
+
+            {/* Runic Special 1 (upper left arc) */}
+            <button
+              disabled={hud.player.cooldowns[0] > 0 || hud.player.energy < playerDef.specials[0].energyCost}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAction('special1');
+              }}
+              style={{ touchAction: 'none' }}
+              className="absolute left-[14px] top-[14px] flex h-[52px] w-[52px] flex-col items-center justify-center rounded-full border border-white/30 bg-[#121622]/85 text-[#f5f3ee] transition active:scale-95 disabled:opacity-50"
+            >
+              <RadialCooldownRing
+                ratio={hud.player.cooldowns[0] > 0 ? 1 - hud.player.cooldowns[0] / Math.max(0.1, playerDef.specials[0].cooldown) : 1}
+                color={playerDef.specials[0].color}
+              />
+              <Zap className="h-4 w-4" style={{ color: playerDef.specials[0].color }} />
+              <span className="text-[8px] font-bold">
+                {hud.player.cooldowns[0] > 0 ? hud.player.cooldowns[0].toFixed(1) : 'R1'}
+              </span>
+            </button>
+
+            {/* Runic Special 2 (top center arc) */}
+            <button
+              disabled={hud.player.cooldowns[1] > 0 || hud.player.energy < playerDef.specials[1].energyCost}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAction('special2');
+              }}
+              style={{ touchAction: 'none' }}
+              className="absolute left-[76px] top-0 flex h-[52px] w-[52px] flex-col items-center justify-center rounded-full border border-white/30 bg-[#121622]/85 text-[#f5f3ee] transition active:scale-95 disabled:opacity-50"
+            >
+              <RadialCooldownRing
+                ratio={hud.player.cooldowns[1] > 0 ? 1 - hud.player.cooldowns[1] / Math.max(0.1, playerDef.specials[1].cooldown) : 1}
+                color={playerDef.specials[1].color}
+              />
+              <Sparkles className="h-4 w-4" style={{ color: playerDef.specials[1].color }} />
+              <span className="text-[8px] font-bold">
+                {hud.player.cooldowns[1] > 0 ? hud.player.cooldowns[1].toFixed(1) : 'R2'}
+              </span>
+            </button>
+
+            {/* Runic Special 3 (upper right arc) */}
+            <button
+              disabled={hud.player.cooldowns[2] > 0 || hud.player.energy < playerDef.specials[2].energyCost}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAction('special3');
+              }}
+              style={{ touchAction: 'none' }}
+              className="absolute right-[44px] top-[14px] flex h-[52px] w-[52px] flex-col items-center justify-center rounded-full border border-white/30 bg-[#121622]/85 text-[#f5f3ee] transition active:scale-95 disabled:opacity-50"
+            >
+              <RadialCooldownRing
+                ratio={hud.player.cooldowns[2] > 0 ? 1 - hud.player.cooldowns[2] / Math.max(0.1, playerDef.specials[2].cooldown) : 1}
+                color={playerDef.specials[2].color}
+              />
+              <Flame className="h-4 w-4" style={{ color: playerDef.specials[2].color }} />
+              <span className="text-[8px] font-bold">
+                {hud.player.cooldowns[2] > 0 ? hud.player.cooldowns[2].toFixed(1) : 'R3'}
+              </span>
+            </button>
+
+            {/* Jump (Free Fire right edge button) */}
+            <button
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAction('jump');
+              }}
+              style={{ touchAction: 'none' }}
+              className="absolute right-0 top-[62px] flex h-[48px] w-[48px] flex-col items-center justify-center rounded-full border border-white/35 bg-[#121622]/85 text-[#f5f3ee] transition active:scale-95"
+            >
+              <ArrowUp className="h-4 w-4" />
+              <span className="text-[8px] font-bold">Jump</span>
+            </button>
+
+            {/* Spartan Rage Ultimate Button */}
+            <button
+              disabled={hud.player.energy < 100}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAction(hud.player.hiddenUltReady ? 'hidden_ultimate' : 'ultimate');
+              }}
+              style={{ touchAction: 'none' }}
+              className={`absolute bottom-[6px] left-[28px] flex h-[58px] w-[58px] flex-col items-center justify-center rounded-full border-2 transition active:scale-95 ${
+                hud.player.hiddenUltReady
+                  ? 'border-[#fde047] bg-[#78350f] text-[#fef08a] shadow-xl'
+                  : hud.player.energy >= 100
+                  ? 'border-[#fbbf24] bg-[#f59e0b] text-[#111318] shadow-xl'
+                  : 'border-white/25 bg-[#11141d]/80 text-[#9ca3af] opacity-65'
+              }`}
+            >
+              <RadialCooldownRing ratio={hud.player.energy / 100} color="#fbbf24" />
+              <Flame className="h-5 w-5" />
+              <span className="text-[8px] font-extrabold">
+                {hud.player.hiddenUltReady ? 'SECRET' : 'RAGE'}
+              </span>
+            </button>
+
+            {/* Heavy Cleave Button (God of War Heavy Attack) */}
+            <button
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAction('heavy');
+              }}
+              style={{ touchAction: 'none' }}
+              className="absolute bottom-[64px] right-[62px] flex h-[58px] w-[58px] flex-col items-center justify-center rounded-full border-2 border-[#f59e0b]/80 bg-[#2a1808]/90 text-[#fde68a] shadow-lg transition active:scale-95"
+            >
+              <Swords className="h-5 w-5" />
+              <span className="text-[9px] font-bold">Heavy</span>
+            </button>
+
+            {/* Primary Oversized Light Strike Button (Free Fire fire-button anchor) */}
+            <button
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAction('light');
+              }}
+              style={{ touchAction: 'none' }}
+              className="absolute bottom-0 right-0 flex h-[80px] w-[80px] flex-col items-center justify-center rounded-full border-[3px] border-[#fbbf24] bg-[#b45309]/88 text-[#fffbeb] shadow-2xl transition active:scale-95"
+            >
+              <Swords className="h-7 w-7" />
+              <span className="text-[10px] font-extrabold tracking-wide">STRIKE</span>
             </button>
           </div>
-        )}
-        <div className="mt-1 hidden text-[10px] text-[#9ca3af] sm:block">
-          Move: WASD / Arrows &middot; Light: J &middot; Heavy: K &middot; Guard/Parry: L &middot; Specials: 1 2 3 &middot; Ultimate: F &middot; Duo: U
         </div>
-      </div>
+      ) : (
+        /* Collapsible Desktop Keyboard Action Dock */
+        <div className="mx-auto flex w-full max-w-[980px] flex-col items-center">
+          <button
+            onClick={() => setBarOpen((v) => !v)}
+            className="pointer-events-auto mb-1 flex items-center gap-1 rounded-t-md border border-b-0 border-[#2d3240] bg-[#12151d]/92 px-3 py-0.5 text-[11px] font-medium text-[#d1d5db] hover:text-[#f59e0b]"
+          >
+            {barOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+            {barOpen ? 'Hide Controls' : 'Show Controls'}
+          </button>
+
+          {barOpen && (
+            <div className="pointer-events-auto flex w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#2d3240] bg-[#10131a]/94 px-3 py-2 shadow-2xl">
+              <button
+                onClick={() => onAction('light')}
+                className="rounded-lg border border-[#343a4a] bg-[#181c26] px-3 py-1.5 text-xs font-semibold text-[#f5f3ee] hover:border-[#f59e0b]"
+              >
+                Strike <span className="ml-1 font-mono-num text-[10px] text-[#9ca3af]">J</span>
+              </button>
+              <button
+                onClick={() => onAction('heavy')}
+                className="rounded-lg border border-[#343a4a] bg-[#181c26] px-3 py-1.5 text-xs font-semibold text-[#f5f3ee] hover:border-[#f59e0b]"
+              >
+                Heavy <span className="ml-1 font-mono-num text-[10px] text-[#9ca3af]">K</span>
+              </button>
+              <button
+                onMouseDown={() => onAction('guard_on')}
+                onMouseUp={() => onAction('guard_off')}
+                onMouseLeave={() => onAction('guard_off')}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                  hud.player.guarding
+                    ? 'border-[#38bdf8] bg-[#172b3d] text-[#7dd3fc]'
+                    : 'border-[#343a4a] bg-[#181c26] text-[#f5f3ee] hover:border-[#f59e0b]'
+                }`}
+              >
+                Parry <span className="ml-1 font-mono-num text-[10px] text-[#9ca3af]">L</span>
+              </button>
+              <button
+                onClick={() => onAction('dodge')}
+                className="rounded-lg border border-[#38bdf8]/40 bg-[#12202e] px-3 py-1.5 text-xs font-semibold text-[#7dd3fc] hover:border-[#38bdf8]"
+              >
+                Evade <span className="ml-1 font-mono-num text-[10px] text-[#9ca3af]">C</span>
+              </button>
+              <button
+                onClick={() => onAction('jump')}
+                className="rounded-lg border border-[#343a4a] bg-[#181c26] px-3 py-1.5 text-xs font-semibold text-[#f5f3ee] hover:border-[#f59e0b]"
+              >
+                Jump <span className="ml-1 font-mono-num text-[10px] text-[#9ca3af]">Spc</span>
+              </button>
+
+              <span className="mx-1 h-5 w-px bg-[#2c313f]" />
+
+              {playerDef.specials.map((sp, i) => {
+                const cd = hud.player.cooldowns[i];
+                const ready = cd <= 0 && hud.player.energy >= sp.energyCost;
+                return (
+                  <button
+                    key={sp.id}
+                    disabled={!ready}
+                    onClick={() => onAction(`special${i + 1}` as 'special1' | 'special2' | 'special3')}
+                    className="rounded-lg border border-[#343a4a] bg-[#181c26] px-2.5 py-1.5 text-xs font-semibold text-[#f5f3ee] transition hover:border-[#f59e0b] disabled:opacity-40"
+                  >
+                    {sp.name}{' '}
+                    <span className="ml-1 font-mono-num text-[10px] text-[#fbbf24]">
+                      {cd > 0 ? `${cd.toFixed(1)}s` : `R${i + 1}/${i + 1}`}
+                    </span>
+                  </button>
+                );
+              })}
+
+              <button
+                disabled={hud.player.energy < 100}
+                onClick={() => onAction('ultimate')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  hud.player.energy >= 100
+                    ? 'bg-[#f59e0b] text-[#111318] hover:bg-[#fbbf24]'
+                    : 'border border-[#343a4a] bg-[#181c26] text-[#6b7280] opacity-55'
+                }`}
+              >
+                Rage <span className="ml-1 font-mono-num text-[10px]">F</span>
+              </button>
+
+              {hud.player.hiddenUltReady && (
+                <button
+                  onClick={() => onAction('hidden_ultimate')}
+                  className="rounded-lg border border-[#fde047] bg-[#451a03] px-3 py-1.5 text-xs font-bold text-[#fde047] hover:bg-[#78350f]"
+                >
+                  Secret <span className="ml-1 font-mono-num text-[10px]">H</span>
+                </button>
+              )}
+
+              <button
+                disabled={hud.player.duoGauge < 100}
+                onClick={() => onAction('duo')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  hud.player.duoGauge >= 100
+                    ? 'bg-[#38bdf8] text-[#09121b] hover:bg-[#7dd3fc]'
+                    : 'border border-[#343a4a] bg-[#181c26] text-[#6b7280] opacity-55'
+                }`}
+              >
+                Duo <span className="ml-1 font-mono-num text-[10px]">U</span>
+              </button>
+            </div>
+          )}
+          <div className="mt-1 hidden text-[10px] text-[#9ca3af] sm:block">
+            Move: WASD &middot; Strike: J &middot; Heavy: K &middot; Parry: L &middot; Evade: C &middot; Runic: 1 2 3 &middot; Rage: F &middot; Duo: U
+          </div>
+        </div>
+      )}
     </div>
   );
 }

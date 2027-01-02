@@ -1,4 +1,4 @@
-import { ArrowLeft, Brain, Lock, Shuffle, Swords, Volume2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Brain, Lock, Shuffle, Swords, Volume2 } from 'lucide-react';
 import { ArenaThemeId, CharacterId, GameMode, SavedProgress } from '../game/types';
 import { ARENA_THEMES, ROSTER, ROSTER_BY_ID, getDuoCollaboration } from '../game/roster';
 
@@ -18,6 +18,7 @@ interface CharacterSelectScreenProps {
   onPlayVoice: () => void;
   onRandomize: () => void;
   onOpenCoach: () => void;
+  onOpenGuide: () => void;
   onStartMatch: () => void;
   onBack: () => void;
 }
@@ -38,6 +39,7 @@ export function CharacterSelectScreen({
   onPlayVoice,
   onRandomize,
   onOpenCoach,
+  onOpenGuide,
   onStartMatch,
   onBack,
 }: CharacterSelectScreenProps) {
@@ -86,6 +88,13 @@ export function CharacterSelectScreen({
           >
             <Shuffle className="h-3.5 w-3.5" />
             Random
+          </button>
+          <button
+            onClick={onOpenGuide}
+            className="flex items-center gap-1.5 rounded-lg border border-[#2f3545] bg-[#11141c]/92 px-3 py-1.5 text-xs font-medium text-[#e5e7eb] hover:border-[#f59e0b]"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[#f59e0b]" />
+            Guide
           </button>
           <button
             onClick={onOpenCoach}

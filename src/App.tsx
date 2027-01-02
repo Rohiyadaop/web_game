@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Brain, Shield, Swords, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Brain, Shield, Swords, Trophy, Volume2, VolumeX } from 'lucide-react';
 import {
   ArenaThemeId,
   CharacterId,
@@ -19,6 +19,7 @@ import { TournamentScreen } from './components/TournamentScreen';
 import { FightHud } from './components/FightHud';
 import { SecretsVault } from './components/SecretsVault';
 import { CoachModal } from './components/CoachModal';
+import { GuideModal } from './components/GuideModal';
 
 function createTournamentBracket(): TournamentMatch[] {
   const pool = [...MAIN_ROSTER].sort(() => Math.random() - 0.5).slice(0, 3);
@@ -50,6 +51,7 @@ export default function App() {
   const [hud, setHud] = useState<MatchHudSnapshot | null>(null);
   const [result, setResult] = useState<MatchResultSummary | null>(null);
   const [coachOpen, setCoachOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [muted, setMuted] = useState(false);
 
   // Refs so stable engine callbacks always see latest state
@@ -335,6 +337,9 @@ export default function App() {
               <button onClick={() => setScreen('secrets')} className="hover:text-[#f59e0b] whitespace-nowrap">
                 Secrets &amp; Duos
               </button>
+              <button onClick={() => setGuideOpen(true)} className="hover:text-[#f59e0b] whitespace-nowrap">
+                Guide
+              </button>
               <button onClick={() => setCoachOpen(true)} className="hover:text-[#f59e0b] whitespace-nowrap">
                 Fight Coach
               </button>
@@ -380,6 +385,13 @@ export default function App() {
                 <Shield className="h-4 w-4 text-[#f59e0b]" />
                 Secrets Vault
               </button>
+              <button
+                onClick={() => setGuideOpen(true)}
+                className="flex items-center gap-2 rounded-lg border border-[#3c4355] bg-[#11141c]/92 px-4 py-3 text-sm font-semibold text-[#d1d5db] transition hover:border-[#f59e0b]"
+              >
+                <BookOpen className="h-4 w-4 text-[#f59e0b]" />
+                Controls Guide
+              </button>
             </div>
           </div>
 
@@ -413,6 +425,7 @@ export default function App() {
           }}
           onRandomize={randomizeLoadout}
           onOpenCoach={() => setCoachOpen(true)}
+          onOpenGuide={() => setGuideOpen(true)}
           onStartMatch={() => launchMatch()}
           onBack={goHome}
         />
@@ -467,7 +480,12 @@ export default function App() {
           muted={muted}
           onToggleMute={() => setMuted((m) => !m)}
           onPauseToggle={() => engineRef.current?.setPaused(hud.phase !== 'paused')}
+          onOpenGuide={() => {
+            if (hud.phase === 'fighting') engineRef.current?.setPaused(true);
+            setGuideOpen(true);
+          }}
           onQuit={goHome}
+          onVirtualMove={(x, z) => engineRef.current?.setVirtualMove(x, z)}
           onAction={(a) => engineRef.current?.triggerPlayerAction(a)}
         />
       )}
@@ -569,6 +587,9 @@ export default function App() {
         opponent={ROSTER_BY_ID[opponentId]}
         duoName={duo.name}
       />
+
+      {/* Mobile & God of War Combat Guide Modal */}
+      <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 }

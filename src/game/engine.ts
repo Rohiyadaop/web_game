@@ -21,7 +21,7 @@ const _camTargetPos = new THREE.Vector3();
 const _camTargetLook = new THREE.Vector3();
 const _camCurrentLook = new THREE.Vector3(0, 1.5, 0);
 
-type FighterState = 'idle' | 'walk' | 'jump' | 'attack' | 'guard' | 'hurt' | 'ult' | 'victory' | 'defeat';
+type FighterState = 'idle' | 'walk' | 'jump' | 'dodge' | 'attack' | 'guard' | 'hurt' | 'ult' | 'victory' | 'defeat';
 
 interface FighterActor {
   isPlayer: boolean;
@@ -49,6 +49,8 @@ interface FighterActor {
   moveHitApplied: boolean;
   guarding: boolean;
   parryWindow: number;
+  invulnTimer: number;
+  dodgeCooldown: number;
   rageTimer: number;
   cooldowns: [number, number, number];
   aiThinkTimer: number;
@@ -125,6 +127,8 @@ export class CreatorBattleEngine {
   private sharedGeoSpark = new THREE.OctahedronGeometry(0.14, 0);
 
   private keys = new Set<string>();
+  private virtualMoveX = 0;
+  private virtualMoveZ = 0;
   private phase: MatchHudSnapshot['phase'] = 'intro';
   private mode: GameMode = 'quick';
   private roundLabel = '1 vs 1 Battle';
@@ -338,10 +342,17 @@ export class CreatorBattleEngine {
     this.ultimateBannerTimer = 0;
     this.partnerTimer = 0;
     this.keys.clear();
+    this.virtualMoveX = 0;
+    this.virtualMoveZ = 0;
 
     soundEngine.startCharacterMusic(pDef.music);
     soundEngine.speakCharacterLine(pDef, pDef.voice.catchphrase);
     this.emitHud(true);
+  }
+
+  public setVirtualMove(x: number, z: number): void {
+    this.virtualMoveX = THREE.MathUtils.clamp(x, -1, 1);
+    this.virtualMoveZ = THREE.MathUtils.clamp(z, -1, 1);
   }
 
   public setPaused(paused: boolean): void {
@@ -352,14 +363,14 @@ export class CreatorBattleEngine {
   }
 
   public triggerPlayerAction(
-    action: 'light' | 'heavy' | 'guard_on' | 'guard_off' | 'jump' | 'special1' | 'special2' | 'special3' | 'ultimate' | 'hidden_ultimate' | 'duo'
+    action: 'light' | 'heavy' | 'guard_on' | 'guard_off' | 'jump' | 'dodge' | 'special1' | 'special2' | 'special3' | 'ultimate' | 'hidden_ultimate' | 'duo'
   ): void {
     if (this.viewMode !== 'fight' || this.phase !== 'fighting' || !this.player || !this.enemy) return;
     const p = this.player;
     if (action === 'guard_on') {
       if (p.state === 'idle' || p.state === 'walk' || p.state === 'guard') {
         p.guarding = true;
-        p.parryWindow = 0.22;
+        p.parryWindow = 0.24;
         p.state = 'guard';
       }
       return;
@@ -371,6 +382,10 @@ export class CreatorBattleEngine {
     }
     if (action === 'jump') {
       this.tryJump(p);
+      return;
+    }
+    if (action === 'dodge') {
+      this.tryDodge(p, this.enemy);
       return;
     }
     if (action === 'light') {
@@ -451,6 +466,8 @@ export class CreatorBattleEngine {
       moveHitApplied: false,
       guarding: false,
       parryWindow: 0,
+      invulnTimer: 0,
+      dodgeCooldown: 0,
       rageTimer: 0,
       cooldowns: [0, 0, 0],
       aiThinkTimer: 0.4,
@@ -473,6 +490,7 @@ export class CreatorBattleEngine {
 
     if (this.viewMode !== 'fight' || this.phase !== 'fighting') return;
     if (code === 'Space') this.triggerPlayerAction('jump');
+    else if (code === 'KeyC') this.triggerPlayerAction('dodge');
     else if (code === 'KeyJ' || code === 'KeyZ') this.triggerPlayerAction('light');
     else if (code === 'KeyK' || code === 'KeyX') this.triggerPlayerAction('heavy');
     else if (code === 'KeyL' || code === 'ShiftLeft' || code === 'ShiftRight') this.triggerPlayerAction('guard_on');
@@ -501,10 +519,47 @@ export class CreatorBattleEngine {
   }
 
   private tryJump(a: FighterActor): void {
-    if (a.y > 0.05 || a.state === 'attack' || a.state === 'ult' || a.state === 'hurt') return;
+    if (a.y > 0.05 || a.state === 'attack' || a.state === 'ult' || a.state === 'hurt' || a.state === 'dodge') return;
     a.vy = 11.2;
     a.state = 'jump';
     a.guarding = false;
+  }
+
+  private tryDodge(a: FighterActor, opp: FighterActor): void {
+    if (a.dodgeCooldown > 0 || a.state === 'ult' || a.state === 'defeat' || a.state === 'dodge') return;
+    let dx = 0;
+    let dz = 0;
+    if (a.isPlayer) {
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dx -= 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dx += 1;
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dz -= 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dz += 1;
+      if (Math.hypot(this.virtualMoveX, this.virtualMoveZ) > 0.12) {
+        dx = this.virtualMoveX;
+        dz = this.virtualMoveZ;
+      }
+    }
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) {
+      // Back-step evade away from opponent
+      const awayX = a.x - opp.x;
+      const awayZ = a.z - opp.z;
+      const awayLen = Math.hypot(awayX, awayZ) || 1;
+      dx = awayX / awayLen;
+      dz = awayZ / awayLen;
+    } else {
+      dx /= len;
+      dz /= len;
+    }
+    a.guarding = false;
+    a.state = 'dodge';
+    a.stateTimer = 0.28;
+    a.invulnTimer = 0.34;
+    a.dodgeCooldown = 0.85;
+    a.vx = dx * 15.5;
+    a.vz = dz * 12.0;
+    soundEngine.playSpecial('dash_strike');
+    this.spawnSparks(a, '#38bdf8', 5);
   }
 
   private tryBasicAttack(a: FighterActor, heavy: boolean): void {
@@ -706,6 +761,15 @@ export class CreatorBattleEngine {
   private applyDamage(attacker: FighterActor, defender: FighterActor, baseDmg: number, isHeavy: boolean, isSpecial: boolean): void {
     if (defender.state === 'defeat') return;
 
+    // God of War Evade / Dodge i-frame check
+    if (defender.invulnTimer > 0) {
+      defender.energy = Math.min(100, defender.energy + 10);
+      this.announcement = 'EVADE!';
+      this.announcementTimer = 0.55;
+      this.spawnSparks(defender, '#38bdf8', 4);
+      return;
+    }
+
     // Parry window check
     if (defender.parryWindow > 0) {
       defender.energy = Math.min(100, defender.energy + 16);
@@ -797,6 +861,8 @@ export class CreatorBattleEngine {
     // Timers
     for (let i = 0; i < 3; i++) a.cooldowns[i] = Math.max(0, a.cooldowns[i] - dt);
     if (a.parryWindow > 0) a.parryWindow -= dt;
+    if (a.invulnTimer > 0) a.invulnTimer -= dt;
+    if (a.dodgeCooldown > 0) a.dodgeCooldown -= dt;
     if (a.rageTimer > 0) a.rageTimer -= dt;
     if (a.dialogueTimer > 0) {
       a.dialogueTimer -= dt;
@@ -807,7 +873,7 @@ export class CreatorBattleEngine {
       if (a.comboTimer <= 0) a.combo = 0;
     }
 
-    // Player movement input
+    // Player movement input (keyboard + Free Fire virtual analog joystick)
     let moveX = 0;
     let moveZ = 0;
     if (this.phase === 'fighting' && a.isPlayer) {
@@ -815,6 +881,10 @@ export class CreatorBattleEngine {
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ -= 1;
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
+      if (Math.hypot(this.virtualMoveX, this.virtualMoveZ) > 0.08) {
+        moveX = this.virtualMoveX;
+        moveZ = this.virtualMoveZ;
+      }
     } else if (this.phase === 'fighting' && !a.isPlayer) {
       const aiMove = this.computeAi(a, opp, dt);
       moveX = aiMove.x;
@@ -863,7 +933,7 @@ export class CreatorBattleEngine {
         a.state = 'idle';
         a.activeMove = null;
       }
-    } else if (a.state === 'hurt') {
+    } else if (a.state === 'hurt' || a.state === 'dodge') {
       a.stateTimer -= dt;
       if (a.stateTimer <= 0) a.state = 'idle';
     }
@@ -1055,6 +1125,13 @@ export class CreatorBattleEngine {
       rig.rightShin.rotation.x = 0.4;
       rig.leftArm.rotation.x = -1.6;
       rig.rightArm.rotation.x = -1.6;
+    } else if (state === 'dodge') {
+      rig.hips.position.y = 0.68;
+      rig.torso.rotation.x = 0.58;
+      rig.leftArm.rotation.set(-0.9, 0, -0.45);
+      rig.rightArm.rotation.set(-0.9, 0, 0.45);
+      rig.leftLeg.rotation.x = -0.65;
+      rig.rightLeg.rotation.x = 0.45;
     } else if (state === 'guard') {
       rig.torso.rotation.x = 0.16;
       rig.leftArm.rotation.set(-1.35, 0.3, -0.25);

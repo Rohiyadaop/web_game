@@ -1,0 +1,359 @@
+{
+  "entities": {
+    "College": {
+      "title": "College",
+      "description": "Public championship standings and aggregated round statistics for a participating college.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "shortCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 12
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "accentHex": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 9,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "totalPoints": {
+          "type": "integer"
+        },
+        "totalMatches": {
+          "type": "integer"
+        },
+        "totalWins": {
+          "type": "integer"
+        },
+        "totalLosses": {
+          "type": "integer"
+        },
+        "playerCount": {
+          "type": "integer"
+        },
+        "roundPoints": {
+          "type": "object",
+          "description": "Map of qualifier, pre_quarter, quarter, semi, grand_final integer points earned."
+        },
+        "roundWins": {
+          "type": "object",
+          "description": "Map of qualifier, pre_quarter, quarter, semi, grand_final integer wins earned."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "shortCode",
+        "city",
+        "accentHex",
+        "totalPoints",
+        "totalMatches",
+        "totalWins",
+        "totalLosses",
+        "playerCount",
+        "roundPoints",
+        "roundWins",
+        "updatedAt"
+      ]
+    },
+    "CollegeMember": {
+      "title": "CollegeMember",
+      "description": "Non-PII record linking a player UID to a college and tracking their contribution.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "collegeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wins": {
+          "type": "integer"
+        },
+        "losses": {
+          "type": "integer"
+        },
+        "pointsContributed": {
+          "type": "integer"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "collegeId",
+        "wins",
+        "losses",
+        "pointsContributed",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public non-PII esports player profile and overall tournament stats.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "collegeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "collegeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "totalPoints": {
+          "type": "integer"
+        },
+        "totalMatches": {
+          "type": "integer"
+        },
+        "totalWins": {
+          "type": "integer"
+        },
+        "totalLosses": {
+          "type": "integer"
+        },
+        "highestRoundNumber": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "collegeId",
+        "collegeName",
+        "totalPoints",
+        "totalMatches",
+        "totalWins",
+        "totalLosses",
+        "highestRoundNumber",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Strictly owner-only private account information.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Immutable completed championship or arena match record with duplicate-scoring protection.",
+      "type": "object",
+      "properties": {
+        "matchId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerUid": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "collegeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "collegeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "opponentCollegeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "opponentCollegeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "playerCharId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "opponentCharId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["quick", "random", "boss", "survival", "championship"]
+        },
+        "roundKey": {
+          "type": "string",
+          "enum": ["qualifier", "pre_quarter", "quarter", "semi", "grand_final"]
+        },
+        "roundNumber": {
+          "type": "integer"
+        },
+        "roundTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "won": {
+          "type": "boolean"
+        },
+        "pointsAwarded": {
+          "type": "integer"
+        },
+        "durationSec": {
+          "type": "integer"
+        },
+        "maxCombo": {
+          "type": "integer"
+        },
+        "remainingHpPct": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "matchId",
+        "playerUid",
+        "playerName",
+        "collegeId",
+        "collegeName",
+        "opponentCollegeId",
+        "opponentCollegeName",
+        "playerCharId",
+        "opponentCharId",
+        "mode",
+        "roundKey",
+        "roundNumber",
+        "roundTitle",
+        "won",
+        "pointsAwarded",
+        "durationSec",
+        "maxCombo",
+        "remainingHpPct",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/colleges/{collegeId}": {
+      "schema": { "$ref": "#/entities/College" },
+      "description": "Public college standings, total points, win/loss stats, active player count, and per-round points breakdown."
+    },
+    "/colleges/{collegeId}/members/{userId}": {
+      "schema": { "$ref": "#/entities/CollegeMember" },
+      "description": "Subcollection tracking active verified players representing a college (avoids unbounded arrays)."
+    },
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Public player esports card tied to a selected college."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly owner-only private account metadata including verified email."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Immutable completed match history log used for college dashboards and preventing duplicate scoring."
+    }
+  }
+}

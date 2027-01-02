@@ -1,0 +1,346 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Primitive Helpers ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNonNegInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    function isValidRoundKey(k) {
+      return k in ['qualifier', 'pre_quarter', 'quarter', 'semi', 'grand_final'];
+    }
+
+    function expectedPoints(roundKey, won) {
+      return !won ? 0 :
+        roundKey == 'qualifier' ? 10 :
+        roundKey == 'pre_quarter' ? 15 :
+        roundKey == 'quarter' ? 20 :
+        roundKey == 'semi' ? 30 :
+        roundKey == 'grand_final' ? 50 : -1;
+    }
+
+    function isValidRoundMap(m) {
+      return m is map &&
+        m.keys().hasAll(['qualifier', 'pre_quarter', 'quarter', 'semi', 'grand_final']) &&
+        m.keys().hasOnly(['qualifier', 'pre_quarter', 'quarter', 'semi', 'grand_final']) &&
+        isValidNonNegInt(m.qualifier, 10000000) &&
+        isValidNonNegInt(m.pre_quarter, 10000000) &&
+        isValidNonNegInt(m.quarter, 10000000) &&
+        isValidNonNegInt(m.semi, 10000000) &&
+        isValidNonNegInt(m.grand_final, 10000000);
+    }
+
+    function isValidCollege(data, collegeId) {
+      return data.keys().hasAll([
+          'id', 'name', 'shortCode', 'city', 'accentHex',
+          'totalPoints', 'totalMatches', 'totalWins', 'totalLosses',
+          'playerCount', 'roundPoints', 'roundWins', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'shortCode', 'city', 'accentHex',
+          'totalPoints', 'totalMatches', 'totalWins', 'totalLosses',
+          'playerCount', 'roundPoints', 'roundWins', 'updatedAt'
+        ]) &&
+        data.id == collegeId &&
+        isValidId(data.id) &&
+        isBoundedString(data.name, 2, 100) &&
+        isBoundedString(data.shortCode, 2, 12) &&
+        isBoundedString(data.city, 2, 64) &&
+        isBoundedString(data.accentHex, 7, 7) &&
+        data.accentHex.matches('^#[0-9a-fA-F]{6}$') &&
+        isValidNonNegInt(data.totalPoints, 10000000) &&
+        isValidNonNegInt(data.totalMatches, 1000000) &&
+        isValidNonNegInt(data.totalWins, 1000000) &&
+        isValidNonNegInt(data.totalLosses, 1000000) &&
+        data.totalMatches == data.totalWins + data.totalLosses &&
+        isValidNonNegInt(data.playerCount, 500000) &&
+        isValidRoundMap(data.roundPoints) &&
+        isValidRoundMap(data.roundWins) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isCollegeMemberRegisterUpdate() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['playerCount', 'updatedAt']) &&
+        incoming().playerCount == existing().playerCount + 1;
+    }
+
+    function isCollegeMatchResultUpdate() {
+      let winDelta = incoming().totalWins - existing().totalWins;
+      let lossDelta = incoming().totalLosses - existing().totalLosses;
+      let ptsDelta = incoming().totalPoints - existing().totalPoints;
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalPoints', 'totalMatches', 'totalWins', 'totalLosses',
+          'playerCount', 'roundPoints', 'roundWins', 'updatedAt'
+        ]) &&
+        incoming().totalMatches == existing().totalMatches + 1 &&
+        incoming().playerCount >= existing().playerCount &&
+        incoming().playerCount - existing().playerCount <= 1 &&
+        (
+          (winDelta == 1 && lossDelta == 0 && ptsDelta in [10, 15, 20, 30, 50]) ||
+          (winDelta == 0 && lossDelta == 1 && ptsDelta == 0)
+        );
+    }
+
+    function isValidCollegeMember(data, collegeId, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'collegeId', 'wins', 'losses',
+          'pointsContributed', 'joinedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'collegeId', 'wins', 'losses',
+          'pointsContributed', 'joinedAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.collegeId == collegeId &&
+        isBoundedString(data.displayName, 1, 60) &&
+        isValidNonNegInt(data.wins, 100000) &&
+        isValidNonNegInt(data.losses, 100000) &&
+        isValidNonNegInt(data.pointsContributed, 5000000) &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPlayerProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'collegeId', 'collegeName',
+          'totalPoints', 'totalMatches', 'totalWins', 'totalLosses',
+          'highestRoundNumber', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'collegeId', 'collegeName',
+          'totalPoints', 'totalMatches', 'totalWins', 'totalLosses',
+          'highestRoundNumber', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isBoundedString(data.displayName, 1, 60) &&
+        isValidId(data.collegeId) &&
+        isBoundedString(data.collegeName, 2, 100) &&
+        isValidNonNegInt(data.totalPoints, 5000000) &&
+        isValidNonNegInt(data.totalMatches, 100000) &&
+        isValidNonNegInt(data.totalWins, 100000) &&
+        isValidNonNegInt(data.totalLosses, 100000) &&
+        data.totalMatches == data.totalWins + data.totalLosses &&
+        isValidNonNegInt(data.highestRoundNumber, 5) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isBoundedString(data.email, 3, 160) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMatch(data, matchId) {
+      return data.keys().hasAll([
+          'matchId', 'playerUid', 'playerName', 'collegeId', 'collegeName',
+          'opponentCollegeId', 'opponentCollegeName', 'playerCharId',
+          'opponentCharId', 'mode', 'roundKey', 'roundNumber', 'roundTitle',
+          'won', 'pointsAwarded', 'durationSec', 'maxCombo',
+          'remainingHpPct', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'matchId', 'playerUid', 'playerName', 'collegeId', 'collegeName',
+          'opponentCollegeId', 'opponentCollegeName', 'playerCharId',
+          'opponentCharId', 'mode', 'roundKey', 'roundNumber', 'roundTitle',
+          'won', 'pointsAwarded', 'durationSec', 'maxCombo',
+          'remainingHpPct', 'createdAt'
+        ]) &&
+        data.matchId == matchId &&
+        isValidId(data.matchId) &&
+        data.playerUid == request.auth.uid &&
+        isBoundedString(data.playerName, 1, 60) &&
+        isValidId(data.collegeId) &&
+        isBoundedString(data.collegeName, 2, 100) &&
+        isValidId(data.opponentCollegeId) &&
+        isBoundedString(data.opponentCollegeName, 2, 100) &&
+        isValidId(data.playerCharId) &&
+        isValidId(data.opponentCharId) &&
+        data.mode in ['quick', 'random', 'boss', 'survival', 'championship'] &&
+        isValidRoundKey(data.roundKey) &&
+        data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 5 &&
+        isBoundedString(data.roundTitle, 2, 48) &&
+        data.won is bool &&
+        data.pointsAwarded is int &&
+        data.pointsAwarded == expectedPoints(data.roundKey, data.won) &&
+        isValidNonNegInt(data.durationSec, 3600) &&
+        isValidNonNegInt(data.maxCombo, 500) &&
+        isValidNonNegInt(data.remainingHpPct, 100) &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    // ---- Colleges (Public Non-PII Leaderboard) ----
+    match /colleges/{collegeId} {
+      allow get: if isValidId(collegeId);
+      allow list: if resource.data.totalMatches >= 0;
+
+      allow create: if isVerified() &&
+        isValidId(collegeId) &&
+        isValidCollege(incoming(), collegeId) &&
+        incoming().totalMatches <= 1 &&
+        incoming().playerCount <= 1 &&
+        (
+          (incoming().totalMatches == 0 && incoming().totalPoints == 0) ||
+          (incoming().totalWins == 1 && incoming().totalLosses == 0 && incoming().totalPoints in [10, 15, 20, 30, 50]) ||
+          (incoming().totalWins == 0 && incoming().totalLosses == 1 && incoming().totalPoints == 0)
+        );
+
+      allow update: if isVerified() &&
+        isValidId(collegeId) &&
+        isValidCollege(incoming(), collegeId) &&
+        incoming().id == existing().id &&
+        (isCollegeMemberRegisterUpdate() || isCollegeMatchResultUpdate());
+
+      allow delete: if false;
+
+      // College Members Subcollection (Active Players Counter Source)
+      match /members/{userId} {
+        allow get: if isValidId(collegeId) && isValidId(userId);
+        allow list: if resource.data.collegeId == collegeId;
+
+        allow create: if isVerified() &&
+          isValidId(collegeId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidCollegeMember(incoming(), collegeId, userId) &&
+          incoming().joinedAt == request.time &&
+          incoming().wins <= 1 &&
+          incoming().losses <= 1 &&
+          incoming().pointsContributed <= 50 &&
+          existsAfter(/databases/$(database)/documents/colleges/$(collegeId));
+
+        allow update: if isVerified() &&
+          isValidId(collegeId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidCollegeMember(incoming(), collegeId, userId) &&
+          incoming().uid == existing().uid &&
+          incoming().collegeId == existing().collegeId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'wins', 'losses', 'pointsContributed', 'updatedAt'
+          ]) &&
+          incoming().wins >= existing().wins &&
+          incoming().wins - existing().wins <= 1 &&
+          incoming().losses >= existing().losses &&
+          incoming().losses - existing().losses <= 1 &&
+          incoming().pointsContributed >= existing().pointsContributed &&
+          incoming().pointsContributed - existing().pointsContributed <= 50;
+
+        allow delete: if false;
+      }
+    }
+
+    // ---- Players (Public Non-PII Esports Card) ----
+    match /players/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.totalMatches >= 0;
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPlayerProfile(incoming(), userId) &&
+        incoming().totalPoints <= 50 &&
+        incoming().totalMatches <= 1;
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPlayerProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'collegeId', 'collegeName',
+          'totalPoints', 'totalMatches', 'totalWins', 'totalLosses',
+          'highestRoundNumber', 'updatedAt'
+        ]) &&
+        incoming().totalPoints >= existing().totalPoints &&
+        incoming().totalPoints - existing().totalPoints <= 50 &&
+        incoming().totalMatches >= existing().totalMatches &&
+        incoming().totalMatches - existing().totalMatches <= 1 &&
+        incoming().totalWins >= existing().totalWins &&
+        incoming().totalWins - existing().totalWins <= 1 &&
+        incoming().totalLosses >= existing().totalLosses &&
+        incoming().totalLosses - existing().totalLosses <= 1;
+
+      allow delete: if false;
+    }
+
+    // ---- Users Private Info (Strict PII Isolation) ----
+    match /users/{userId}/private/info {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserPrivateInfo(incoming(), userId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserPrivateInfo(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ---- Matches (Immutable Public Match History Feed) ----
+    match /matches/{matchId} {
+      allow get: if isValidId(matchId);
+      allow list: if resource.data.roundNumber >= 1 && resource.data.roundNumber <= 5;
+
+      allow create: if isVerified() &&
+        isValidId(matchId) &&
+        isValidMatch(incoming(), matchId) &&
+        existsAfter(/databases/$(database)/documents/colleges/$(incoming().collegeId));
+
+      allow update, delete: if false;
+    }
+  }
+}

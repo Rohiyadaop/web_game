@@ -41,6 +41,10 @@ interface FightHudProps {
   hud: MatchHudSnapshot;
   playerDef: CharacterDef;
   enemyDef: CharacterDef;
+  playerCollegeName: string;
+  playerCollegeCode: string;
+  opponentCollegeName: string;
+  opponentCollegeCode: string;
   muted: boolean;
   isFullscreen: boolean;
   onToggleMute: () => void;
@@ -79,6 +83,10 @@ export function FightHud({
   hud,
   playerDef,
   enemyDef,
+  playerCollegeName,
+  playerCollegeCode,
+  opponentCollegeName,
+  opponentCollegeCode,
   muted,
   isFullscreen,
   onToggleMute,
@@ -206,6 +214,14 @@ export function FightHud({
               />
             </div>
             <div className="min-w-0 flex-1">
+              <div className="mb-0.5 flex items-center gap-1 truncate">
+                <span className="shrink-0 rounded bg-[#38bdf8]/20 px-1 py-0.5 font-mono-num text-[8px] font-bold text-[#38bdf8] sm:text-[9px]">
+                  {playerCollegeCode}
+                </span>
+                <span className="truncate text-[9px] font-semibold text-[#cbd5e1] sm:text-[11px]">
+                  {playerCollegeName}
+                </span>
+              </div>
               <div className="mb-1 flex items-baseline justify-between gap-2">
                 <div className="flex items-baseline gap-1.5 truncate">
                   <span className="truncate font-display text-sm font-bold tracking-wide text-[#f5f3ee] sm:text-xl">
@@ -269,6 +285,14 @@ export function FightHud({
           {/* Enemy Bar + Portrait */}
           <div className="flex min-w-0 flex-1 items-start gap-1.5 sm:gap-2">
             <div className="min-w-0 flex-1">
+              <div className="mb-0.5 flex items-center justify-end gap-1 truncate">
+                <span className="truncate text-[9px] font-semibold text-[#cbd5e1] sm:text-[11px]">
+                  {opponentCollegeName}
+                </span>
+                <span className="shrink-0 rounded bg-[#a855f7]/25 px-1 py-0.5 font-mono-num text-[8px] font-bold text-[#c084fc] sm:text-[9px]">
+                  {opponentCollegeCode}
+                </span>
+              </div>
               <div className="mb-1 flex items-baseline justify-between gap-2">
                 <span className="hidden font-mono-num text-xs text-[#d1d5db] sm:inline">
                   {hud.enemy.hp} / {hud.enemy.maxHp}

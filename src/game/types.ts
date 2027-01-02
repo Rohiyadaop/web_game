@@ -14,6 +14,7 @@ export type GameScreen =
   | 'title'
   | 'select'
   | 'tournament'
+  | 'dashboard'
   | 'fight'
   | 'result'
   | 'secrets';
@@ -170,16 +171,29 @@ export interface MatchHudSnapshot {
 
 export interface TournamentMatch {
   id: string;
+  roundKey: 'qualifier' | 'pre_quarter' | 'quarter' | 'semi' | 'grand_final';
+  roundNumber: number;
   roundName: string;
+  points: number;
   opponentId: CharacterId;
+  opponentCollegeId: string;
   arena: ArenaThemeId;
   completed: boolean;
   won: boolean;
 }
 
 export interface MatchResultSummary {
+  matchId: string;
   won: boolean;
   mode: GameMode;
+  roundKey: 'qualifier' | 'pre_quarter' | 'quarter' | 'semi' | 'grand_final';
+  roundNumber: number;
+  roundTitle: string;
+  pointsEarned: number;
+  collegeId: string;
+  collegeName: string;
+  opponentCollegeId: string;
+  opponentCollegeName: string;
   playerId: CharacterId;
   partnerId: CharacterId;
   opponentId: CharacterId;
@@ -191,6 +205,7 @@ export interface MatchResultSummary {
   dialogue: string;
   tournamentAdvanced: boolean;
   championCrowned: boolean;
+  syncedToCloud: boolean;
 }
 
 export interface ArenaTheme {
